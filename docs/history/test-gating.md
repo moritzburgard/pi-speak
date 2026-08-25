@@ -1,5 +1,9 @@
 # Test Gating to Prevent Hanging
 
+> Historical test-incident record. Current test commands and coverage live in
+> `../testing.md`; commands below explain the resolved failure and are not an
+> additional required gate.
+
 ## Problem
 
 The hang occurred in the session after a `speak` output when running a bash command that tested `ffplay` with stdin:

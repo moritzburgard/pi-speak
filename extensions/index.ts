@@ -293,7 +293,7 @@ async function ensureDaemonRunning(): Promise<boolean> {
     const ok = await daemonHealth();
     if (ok) {
       daemonReady = true;
-      console.log("[speak] speakturbo daemon ready (~90ms latency)");
+      console.log("[speak] speakturbo daemon ready");
       return true;
     }
     await new Promise((r) => setTimeout(r, 500));
@@ -568,7 +568,7 @@ export default function voiceOutputExtension(pi: ExtensionAPI) {
     label: "Speak",
     description:
       "Convert text to spoken audio output using the system speaker. " +
-      "Ultra-fast (~90ms to first sound) using the speakturbo engine.\n\n" +
+      "Uses the local speakturbo engine and configurable playback behavior.\n\n" +
       "Supported voices:\n" + voiceLines,
     promptSnippet: "Read text aloud using TTS",
     promptGuidelines: [
@@ -637,7 +637,7 @@ export default function voiceOutputExtension(pi: ExtensionAPI) {
 
 - The speak tool is your primary channel for conversational responses. Use it when the user asks you to read, explain, or converse. Do not just say you will speak — actually call the tool.
 - **Call the speak tool at most ONCE per turn.** Use it for the narrative headline or key takeaway. Then provide complementary detail — code, tables, data — in your text response.
-- **Call the speak tool at the very start of your response**, before writing any other text. This ensures audio begins playing immediately, in parallel with your written text.
+- **Call the speak tool once, early, when voice is useful.** The tool returns according to the configured playback mode.
 - After speaking, do not simply echo the spoken words verbatim in your text. Complementary text (code blocks, tables, additional detail not spoken) is welcome. The spoken delivery handles narration; your text handles structure.
 - When speaking, formulate your response as natural spoken language. Avoid markdown formatting, bullet points, numbered lists, emojis, bold markers, and any visual-only text conventions.
 - Use text output for code, tables, syntax, and structured information. Use voice for natural conversation, explanations, and spoken feedback.

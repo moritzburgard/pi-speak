@@ -1,7 +1,7 @@
 {
   "name": "speak",
-  "version": "2.0.4",
-  "description": "Text-to-speech for Pi coding agent. ~90ms latency, 8 voices, self-contained package.",
+  "version": "2.1.1",
+  "description": "Text-to-speech for Pi coding agent with 8 voices and configurable playback.",
   "keywords": [
     "pi-package",
     "tts",

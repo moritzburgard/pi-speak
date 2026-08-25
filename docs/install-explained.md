@@ -57,7 +57,9 @@ TTSModel.load_model()
 "
 ```
 
-Downloads the ~100MB pocket-tts model weights into HuggingFace's cache (`~/.cache/huggingface/`). This happens at install time so the first speak call is ~90ms instead of 2-5s.
+Downloads the ~100MB pocket-tts model weights into Hugging Face's cache
+(`~/.cache/huggingface/`). This avoids a model download during the first speak
+call.
 
 If the download fails (e.g. no internet during install), the daemon will download on first use instead.
 

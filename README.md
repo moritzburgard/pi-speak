@@ -1,7 +1,7 @@
 # Speak — Text-to-Speech for Pi
 
-A self-contained Pi package that gives your coding agent a voice.  
-~90ms to first sound, 8 built-in voices, synchronous playback — no mute on rapid calls.
+A self-contained Pi package that gives your coding agent a voice, with eight
+built-in voices and configurable playback behavior.
 
 Built on [Speak-Turbo](https://github.com/EmZod/Speak-Turbo) (daemon + pocket-tts integration) and [pocket-tts](https://github.com/kyutai-labs/pocket-tts) (Kyutai Labs).
 
@@ -14,7 +14,7 @@ This creates a **summary + detail** pattern: the agent speaks the headline, then
 ## Quick Install
 
 ```bash
-pi install git:github.com/moritz-epeak/pi-speak
+pi install git:github.com/moritzburgard/pi-speak
 ```
 
 The install script finds Python 3.10+, creates a `.venv`, installs dependencies (pocket-tts, fastapi, uvicorn), and pre-downloads model weights (~100MB) so the first speak call is fast.
@@ -33,11 +33,11 @@ See [docs/install-explained.md](docs/install-explained.md) for what the install 
 ```
 extensions/index.ts (Pi extension)
   │  GET /health → ensure daemon is alive
-  │  http.get /tts?text=...&voice=... → temp.wav
-  │  afplay temp.wav (synchronous)
+  │  POST /tts → download complete WAV to a temporary file
+  │  afplay temp.wav using the configured playback mode
   ▼
 daemon/daemon_streaming.py (FastAPI + pocket-tts, port 7125)
-  │  streaming WAV, ~90ms first audio
+  │  streams generated WAV bytes to the client
 ```
 
 The daemon auto-shuts down after 1 hour idle (~100MB freed).
@@ -61,20 +61,23 @@ See [docs/architecture.md](docs/architecture.md) for a detailed technical walkth
 
 These capabilities come from the integrated TTS engine and daemon:
 
-- **~90ms latency** — first audio arrives before generation finishes. Feels instant.
-- **Streaming playback** — starts playing mid-generation instead of waiting for the full file.
+- **Streaming generation** — the daemon returns WAV chunks as they are generated.
+  The Pi extension currently finishes the temporary WAV before starting `afplay`.
 - **8 built-in voices** — male and female options (alba, marius, javert, jean, fantine, cosette, eponine, azelma).
 - **Auto-shutdown** — daemon frees ~100MB after 1hr idle. No manual process management.
-- **CPU only** — runs on Apple Silicon CPU. Fast enough for ~90ms.
+- **CPU only** — runs locally on Apple Silicon CPU.
 
 ### From the Pi extension
 
 These capabilities are provided by the extension's TypeScript integration:
 
-- **Synchronous playback** — `afplay` blocks until done. No overlapping processes, no mute on rapid calls.
+- **Configurable playback** — synchronous playback is the default; interrupt,
+  queue, and fire-and-forget modes are available through
+  `~/.pi/agent/speak.json`.
 - **Self-contained** — single `pi install`, no manual path config, no external repo clone.
 - **Health checks** — verifies the daemon is alive before every speak call, auto-restarts if crashed.
-- **No cold start** — model weights are pre-downloaded during install. First speak call is ~90ms, not 2-5s.
+- **No first-use model download** — model weights are pre-downloaded during
+  install when the network is available.
 - **Resistant to crashes** — health checks restart the daemon automatically if it dies.
 
 ## Token Cost
@@ -96,7 +99,8 @@ The extension injects voice behavior rules into the system prompt every turn. Th
 
 - **Use speak as your primary voice channel.** Call it when the user asks you to read, explain, or converse. Don't just say you will speak — actually call the tool.
 - **Call speak at most once per turn.** Use it for the narrative headline or key takeaway. Provide complementary detail — code, tables, data — in your text response.
-- **Call speak at the very start of your response.** Audio begins immediately, in parallel with your written text.
+- **Call speak once, early, when voice is useful.** The tool returns after the
+  configured playback behavior completes.
 - **After speaking, do not echo verbatim.** Complementary text (code blocks, tables, additional detail) is welcome. The spoken delivery handles narration; your text handles structure.
 - **When speaking, use natural spoken language.** Avoid markdown formatting, bullet points, numbered lists, emojis, bold markers, and any visual-only text conventions.
 - **Use text for code, tables, syntax, and structured information.** Use voice for natural conversation, explanations, and spoken feedback.
@@ -110,6 +114,7 @@ The extension injects voice behavior rules into the system prompt every turn. Th
 | **macOS only** (`afplay`) | Linux `aplay` not yet supported |
 | **No voice cloning** | Custom `.wav` voices not yet supported |
 | **No emotion tags** | No `[laugh]`, `[sigh]` support |
+| **Startup can stop another daemon** | When no candidate port answers, the current startup path runs `pkill -9 -f daemon_streaming.py` before spawning. That match is global, so it can terminate a daemon started by another checkout or Pi session. This is a known implementation risk, not an ownership guarantee. |
 
 ## Port Negotiation
 
@@ -138,7 +143,7 @@ Override the port in `~/.pi/agent/speak.json`:
 
 ## Testing
 
-See [docs/testing.md](docs/testing.md) for the full test suite details (41 tests, 59 assertions).
+See [docs/testing.md](docs/testing.md) for the current 51-test suite.
 
 ## Files
 

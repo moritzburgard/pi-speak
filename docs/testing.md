@@ -4,7 +4,9 @@
 
 ## Overview
 
-pi-speak has **41 Vitest tests** with **59 assertions** covering all critical code paths in the Pi extension. The test suite mocks all external dependencies (file system, HTTP, child processes, fetch, OS) so tests run without requiring the Python daemon or any system dependencies.
+pi-speak has **51 Vitest tests** covering the Pi extension. The test suite mocks
+external dependencies (file system, HTTP, child processes, fetch, and OS), so it
+runs without the Python daemon or audio hardware.
 
 ### Running Tests
 
@@ -78,9 +80,9 @@ The production module exports testing helpers prefixed with `_`:
 | Missing file | Returns empty config without error |
 | Invalid JSON | Returns empty config without error |
 
-### 3. Daemon Health (8 tests)
+### 3. Daemon health and startup (8 tests)
 
-Covers health checks, startup retry logic, and shutdown.
+Covers direct and cross-port health checks plus startup retry logic.
 
 | Test | Verifies |
 |------|----------|
@@ -90,10 +92,15 @@ Covers health checks, startup retry logic, and shutdown.
 | Health timeout | `false` after 2s timeout |
 | Startup already healthy | Skips spawn if daemon already up |
 | Startup fails | Retries 12×500ms, returns false on failure |
-| Shutdown | `pkill` kills process, clears state |
-| Daemon exit handler | Sets ready=false when process exits |
+| Existing daemon on another port | Selects the responding candidate port |
+| No responding candidate | Returns no matching port |
 
-### 4. speakText (5 tests)
+### 4. Port fallback and shutdown (9 tests)
+
+Covers fallback constants and state, persisted-port preference, standard and
+high-port attempts, terminal exhaustion, and owned-daemon shutdown.
+
+### 5. speakText (6 tests)
 
 Core HTTP download → file write → `afplay` flow with error handling.
 
@@ -104,8 +111,9 @@ Core HTTP download → file write → `afplay` flow with error handling.
 | Empty response body | Throws error, cleanup triggered |
 | Cleanup on error | Temp file removed on any failure |
 | Cleanup on daemon error | Non-200 response triggers cleanup |
+| Successful playback | Completes the temporary WAV before starting `afplay` |
 
-### 5. Playback Modes (5 tests)
+### 6. Playback Modes (5 tests)
 
 `PlaybackController` supports four modes.
 
@@ -117,7 +125,7 @@ Core HTTP download → file write → `afplay` flow with error handling.
 | Fire-and-forget | Non-blocking, returns true immediately |
 | Queue drain race | Items pushed during drain are still consumed |
 
-### 6. Extension Registration (8 tests)
+### 7. Extension Registration (8 tests)
 
 Covers Pi SDK integration, Esc handler, and guideline injection.
 
