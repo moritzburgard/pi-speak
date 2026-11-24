@@ -1,0 +1,11 @@
+# On-demand CI recipe: server-ctl ci pi-speak [commit]
+base = "node:22-slim"
+system_packages = ["git"]
+install_files = ["package.json", "package-lock.json"]
+# --ignore-scripts: postinstall builds the Python TTS daemon venv and downloads
+# model weights; the suite mocks the daemon, fs, http and child processes.
+install = ["npm ci --ignore-scripts --no-audit --no-fund"]
+# node_modules comes from the image (no network at test time); a private copy
+# so vitest can write its cache.
+test = "cp -a /deps/node_modules node_modules && npm run typecheck && npm test"
+timeout_seconds = 900
