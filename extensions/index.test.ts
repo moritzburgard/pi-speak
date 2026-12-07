@@ -920,6 +920,8 @@ describe("voiceOutputExtension", () => {
     const onTerminalInput = vi.fn();
     const mockCtx = {
       ui: { onTerminalInput },
+      hasUI: true,
+      mode: "tui",
       cwd: "/test",
       isIdle: () => true,
     };
@@ -952,7 +954,7 @@ describe("voiceOutputExtension", () => {
 
   it("Esc handler stops current playback", async () => {
     const onTerminalInput = vi.fn();
-    const mockCtx = { ui: { onTerminalInput }, cwd: "/test", isIdle: () => true };
+    const mockCtx = { ui: { onTerminalInput }, hasUI: true, mode: "tui", cwd: "/test", isIdle: () => true };
 
     const ext = await import("./index.ts");
     const defaultExport = (ext as any).default;
@@ -983,7 +985,7 @@ describe("voiceOutputExtension", () => {
 
   it("onTerminalInput handler ignores non-Esc input", async () => {
     const onTerminalInput = vi.fn();
-    const mockCtx = { ui: { onTerminalInput }, cwd: "/test", isIdle: () => true };
+    const mockCtx = { ui: { onTerminalInput }, hasUI: true, mode: "tui", cwd: "/test", isIdle: () => true };
 
     const ext = await import("./index.ts");
     const defaultExport = (ext as any).default;
@@ -1020,7 +1022,7 @@ describe("voiceOutputExtension", () => {
     defaultExport(mockPi);
 
     const sessionStartHandler = onCalls.find((c: any) => c.event === "session_start")?.handler;
-    await sessionStartHandler({ type: "session_start", reason: "startup" }, { ui: { onTerminalInput: vi.fn() }, cwd: "/test", isIdle: () => true });
+    await sessionStartHandler({ type: "session_start", reason: "startup" }, { ui: { onTerminalInput: vi.fn() }, hasUI: true, mode: "tui", cwd: "/test", isIdle: () => true });
 
     expect(registerTool).toHaveBeenCalledTimes(2);
   });
@@ -1040,7 +1042,7 @@ describe("voiceOutputExtension", () => {
     defaultExport(mockPi);
 
     const sessionStartHandler = onCalls.find((c: any) => c.event === "session_start")?.handler;
-    await sessionStartHandler({ type: "session_start", reason: "startup" }, { ui: { onTerminalInput: vi.fn() }, cwd: "/test", isIdle: () => true });
+    await sessionStartHandler({ type: "session_start", reason: "startup" }, { ui: { onTerminalInput: vi.fn() }, hasUI: true, mode: "tui", cwd: "/test", isIdle: () => true });
 
     expect(registerTool).toHaveBeenCalledTimes(1);
   });
@@ -1063,11 +1065,54 @@ describe("voiceOutputExtension", () => {
 
     const result = await beforeAgentStartHandler(
       { type: "before_agent_start", prompt: "test", systemPrompt: "base prompt", systemPromptOptions: {} },
-      { ui: {}, cwd: "/test", isIdle: () => true }
+      { ui: {}, hasUI: true, mode: "tui", cwd: "/test", isIdle: () => true }
     );
 
     expect(result.systemPrompt).toContain("Voice and Response Guidelines");
     expect(result.systemPrompt).toContain("base prompt");
+  });
+
+  it("a non-interactive run starts no daemon and keeps its prompt (scheduler pi -p hung on it)", async () => {
+    const onCalls: any[] = [];
+    const on = vi.fn().mockImplementation((event: string, handler: any) => {
+      onCalls.push({ event, handler });
+    });
+    const mockPi = { registerTool: vi.fn(), on, getAllTools: vi.fn().mockReturnValue([]), registerProvider: vi.fn(), getActiveTools: vi.fn().mockReturnValue([]), setActiveTools: vi.fn(), exec: vi.fn(), events: { on: vi.fn(), emit: vi.fn(), off: vi.fn() } };
+    mockCp.spawn.mockClear();
+    mockHttp.get.mockClear();
+
+    const ext = await import("./index.ts");
+    (ext as any).default(mockPi);
+    const printCtx = { ui: { onTerminalInput: vi.fn() }, hasUI: false, mode: "print", cwd: "/test", isIdle: () => true };
+    await onCalls.find((c: any) => c.event === "session_start").handler({ type: "session_start", reason: "startup" }, printCtx);
+    const result = await onCalls.find((c: any) => c.event === "before_agent_start").handler(
+      { type: "before_agent_start", prompt: "test", systemPrompt: "base prompt", systemPromptOptions: {} }, printCtx);
+
+    expect(mockCp.spawn).not.toHaveBeenCalled();
+    expect(mockHttp.get).not.toHaveBeenCalled();  // not even a health probe
+    expect(result).toBeUndefined();
+  });
+
+  it("an interactive session warms the daemon", async () => {
+    const onCalls: any[] = [];
+    const on = vi.fn().mockImplementation((event: string, handler: any) => {
+      onCalls.push({ event, handler });
+    });
+    const mockPi = { registerTool: vi.fn(), on, getAllTools: vi.fn().mockReturnValue([]), registerProvider: vi.fn(), getActiveTools: vi.fn().mockReturnValue([]), setActiveTools: vi.fn(), exec: vi.fn(), events: { on: vi.fn(), emit: vi.fn(), off: vi.fn() } };
+    mockHttp.get.mockReset();
+    mockHttp.get.mockImplementation((_url: string, _opts: any, cb: any) => {
+      cb({ statusCode: 200 });  // a daemon already answers: reused, nothing spawned
+      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
+    });
+
+    const ext = await import("./index.ts");
+    (ext as any).default(mockPi);
+    expect(mockHttp.get).not.toHaveBeenCalled();  // nothing at load
+    await onCalls.find((c: any) => c.event === "session_start").handler(
+      { type: "session_start", reason: "startup" },
+      { ui: { onTerminalInput: vi.fn() }, hasUI: true, mode: "tui", cwd: "/test", isIdle: () => true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockHttp.get).toHaveBeenCalled();  // the health probe that starts or reuses the daemon
   });
 
   it("session_shutdown stops the daemon", async () => {

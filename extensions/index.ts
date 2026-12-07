@@ -557,7 +557,9 @@ export function _getHighPortConstants() { return { HIGH_PORT_MIN, HIGH_PORT_MAX,
 export function _daemonHealthAnywhere(): Promise<number | null> { return daemonHealthAnywhere(); }
 
 export default function voiceOutputExtension(pi: ExtensionAPI) {
-  ensureDaemonRunning();
+  // The daemon is warmed only for sessions with a UI (session_start below). A
+  // non-interactive run (pi -p, json) starts nothing: an eagerly spawned daemon kept
+  // such runs alive after they finished, and the speak tool starts it on demand anyway.
 
   // Build voice list string once from the canonical array
   const voiceList = VOICE_NAMES.join(", ");
@@ -613,12 +615,16 @@ export default function voiceOutputExtension(pi: ExtensionAPI) {
   pi.registerTool(toolDef);
 
   pi.on("session_start", async (_event, ctx) => {
+    if (ctx.hasUI) {
+      void ensureDaemonRunning();
+    }
     const all = pi.getAllTools().map((t) => t.name);
     if (!all.includes("speak")) {
       pi.registerTool(toolDef);
     }
 
-    // Stop controls — Esc to cut audio
+    // Stop controls — Esc to cut audio (a terminal exists only with a UI)
+    if (!ctx.hasUI) return;
     ctx.ui.onTerminalInput((data) => {
       if (data === "\x1b") {
         if (currentPlayback) {
@@ -632,6 +638,10 @@ export default function voiceOutputExtension(pi: ExtensionAPI) {
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
+    // Voice guidance is for someone listening; a non-interactive run keeps its prompt as given.
+    if (!ctx.hasUI) {
+      return undefined;
+    }
     const guidelines = `
 ## Voice and Response Guidelines
 
