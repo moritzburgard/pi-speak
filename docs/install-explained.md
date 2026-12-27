@@ -14,21 +14,13 @@ Resolves `scripts/` to the package root directory. Works regardless of where the
 
 ### 2. Find Python 3.10+
 
-```bash
-for cmd in python3.13 python3.12 python3.11 python3.10 python3; do
-    if command -v "$cmd" &>/dev/null; then
-        ver=$("$cmd" --version 2>&1 | grep -oP '\d+\.\d+')
-        if [ "$major" -ge 3 ] && [ "$minor" -ge 10 ]; then
-            PYTHON="$cmd"
-            break
-        fi
-    fi
-done
-```
+The script tries `python3.13`, `python3.12`, `python3.11`, `python3.10`, then
+`python3`. Each one found on `PATH` is asked to check its own version with
+`sys.version_info >= (3, 10)`. The first that passes is used and reported as
+`Found Python X.Y`. Interpreters that are too old or fail to run are skipped.
 
-pocket-tts requires Python ≥ 3.10. macOS ships 3.9 as `python3`, so the script can't just use `python3`. It tries common version-specific commands (`python3.13`, `python3.12`, `python3.11`, `python3.10`) before falling back to plain `python3` (which might be 3.9). Only accepts versions ≥ 3.10.
-
-If no suitable Python is found, the script prints an error and exits.
+pocket-tts requires Python ≥ 3.10. If no candidate passes, the script prints an
+error and exits.
 
 ### 3. Create virtual environment
 
@@ -38,7 +30,8 @@ if [ ! -d "$VENV_DIR" ]; then
 fi
 ```
 
-Creates `.venv/` inside the package directory if it doesn't exist. This isolates Python dependencies from the system.
+Creates `.venv/` inside the package directory if it doesn't exist. This isolates
+Python dependencies from the system. An existing `.venv/` is reused as is.
 
 ### 4. Install Python dependencies
 
@@ -46,7 +39,8 @@ Creates `.venv/` inside the package directory if it doesn't exist. This isolates
 "$VENV_DIR/bin/pip" install -q -r "$PACKAGE_DIR/daemon/requirements.txt"
 ```
 
-Installs `pocket-tts`, `fastapi`, and `uvicorn` into the virtual environment. These are the runtime dependencies for the TTS daemon.
+Installs `pocket-tts`, `fastapi`, and `uvicorn` into the virtual environment. These are the runtime dependencies for the TTS daemon. If pip fails, the
+installation stops with an error.
 
 ### 5. Pre-download model weights
 
@@ -61,10 +55,14 @@ Downloads the ~100MB pocket-tts model weights into Hugging Face's cache
 (`~/.cache/huggingface/`). This avoids a model download during the first speak
 call.
 
-If the download fails (e.g. no internet during install), the daemon will download on first use instead.
+This step is best-effort. If it fails (e.g. no internet during install), the
+script still completes and the daemon downloads the model on first use.
 
 ## Why this approach
 
-- **No system Python dependency** — the `.venv` is self-contained inside the package. Uninstalling the package removes everything.
-- **Pre-download avoids cold-start surprise** — the 2-5s model load on first call felt like a bug. Pre-downloading during install makes the first call fast.
-- **Version detection prevents cryptic errors** — without it, macOS users get a confusing `pocket-tts` install failure because their system Python is 3.9.
+- **Isolated dependencies** — packages go into the `.venv` inside the package, not
+  into the system Python. The `.venv` still relies on the interpreter that
+  created it, and model weights live in the Hugging Face cache outside the package.
+- **Pre-download avoids a first-use download** — when it succeeds, the first
+  speak call does not have to fetch the model.
+- **Version detection prevents cryptic errors** — without it, an older interpreter leads to a confusing `pocket-tts` install failure.

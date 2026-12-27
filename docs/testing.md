@@ -4,15 +4,19 @@
 
 ## Overview
 
-pi-speak has **51 Vitest tests** covering the Pi extension. The test suite mocks
-external dependencies (file system, HTTP, child processes, fetch, and OS), so it
-runs without the Python daemon or audio hardware.
+The Vitest suite in [`extensions/index.test.ts`](../extensions/index.test.ts)
+covers the Pi extension. It mocks external dependencies (file system, HTTP, child
+processes, fetch, and OS), so it runs without the Python daemon or audio hardware.
+
+[`tests/test_install.py`](../tests/test_install.py) runs the real
+`scripts/install.sh` offline to check Python interpreter selection.
 
 ### Running Tests
 
 ```bash
 npm test          # Run Vitest test suite
 npm run typecheck # TypeScript type checking (tsc --noEmit)
+python3 tests/test_install.py # Install script tests (needs a Python 3.10+ on PATH)
 ```
 
 ### Test Infrastructure
@@ -51,7 +55,7 @@ The production module exports testing helpers prefixed with `_`:
 
 ## Test Categories
 
-### 1. Text Sanitization (12 tests)
+### Text Sanitization
 
 `prepareText()` strips all markdown before sending to TTS. Each test verifies a specific markdown construct is removed while preserving readable text.
 
@@ -70,7 +74,7 @@ The production module exports testing helpers prefixed with `_`:
 | Whitespace normalized | Multiple spaces/crlf → single space |
 | Combined input | All constructs tested together |
 
-### 2. Config Loading (3 tests)
+### Config Loading
 
 `loadConfig()` reads `~/.pi/agent/speak.json` and falls back gracefully.
 
@@ -80,7 +84,7 @@ The production module exports testing helpers prefixed with `_`:
 | Missing file | Returns empty config without error |
 | Invalid JSON | Returns empty config without error |
 
-### 3. Daemon health and startup (8 tests)
+### Daemon health and startup
 
 Covers direct and cross-port health checks plus startup retry logic.
 
@@ -95,12 +99,12 @@ Covers direct and cross-port health checks plus startup retry logic.
 | Existing daemon on another port | Selects the responding candidate port |
 | No responding candidate | Returns no matching port |
 
-### 4. Port fallback and shutdown (9 tests)
+### Port fallback and shutdown
 
 Covers fallback constants and state, persisted-port preference, standard and
 high-port attempts, terminal exhaustion, and owned-daemon shutdown.
 
-### 5. speakText (6 tests)
+### speakText
 
 Core HTTP download → file write → `afplay` flow with error handling.
 
@@ -113,7 +117,7 @@ Core HTTP download → file write → `afplay` flow with error handling.
 | Cleanup on daemon error | Non-200 response triggers cleanup |
 | Successful playback | Completes the temporary WAV before starting `afplay` |
 
-### 6. Playback Modes (5 tests)
+### Playback Modes
 
 `PlaybackController` supports four modes.
 
@@ -125,9 +129,10 @@ Core HTTP download → file write → `afplay` flow with error handling.
 | Fire-and-forget | Non-blocking, returns true immediately |
 | Queue drain race | Items pushed during drain are still consumed |
 
-### 7. Extension Registration (8 tests)
+### Extension Registration
 
-Covers Pi SDK integration, Esc handler, and guideline injection.
+Covers Pi SDK integration, the Esc handler, and interactive versus
+non-interactive behavior.
 
 | Test | Verifies |
 |------|----------|
@@ -137,7 +142,9 @@ Covers Pi SDK integration, Esc handler, and guideline injection.
 | Non-Esc passthrough | Other keypresses return undefined |
 | Tool re-register | Re-registers if not in `getAllTools()` |
 | No re-register | Skips if already present |
-| Voice guidelines | `before_agent_start` injects into system prompt |
+| Interactive guidelines | With `hasUI`, `before_agent_start` adds voice guidelines to the system prompt |
+| Interactive warm-up | With `hasUI`, `session_start` probes for a daemon; nothing happens at load |
+| Non-interactive run | Without a UI, no daemon spawn or health probe, and the prompt is unchanged |
 | Session shutdown | Calls `stopDaemon()` on `session_shutdown` |
 
 ## Adding New Tests

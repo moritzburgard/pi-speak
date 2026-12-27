@@ -17,14 +17,18 @@ This creates a **summary + detail** pattern: the agent speaks the headline, then
 pi install git:github.com/moritzburgard/pi-speak
 ```
 
-The install script finds Python 3.10+, creates a `.venv`, installs dependencies (pocket-tts, fastapi, uvicorn), and pre-downloads model weights (~100MB) so the first speak call is fast.
+The install script picks the first working Python 3.10+ interpreter, creates a
+`.venv` if one is missing, and installs dependencies (pocket-tts, fastapi,
+uvicorn) with pip. It then tries to pre-download the model weights (~100MB); if
+that fails, installation still completes and the download is deferred to first
+use.
 
 See [docs/install-explained.md](docs/install-explained.md) for what the install script does step by step.
 
 ## Requirements
 
 - **Pi** (provides Node.js runtime for the extension)
-- **Python 3.10+** (macOS system `python3` is 3.9 — won't work)
+- **Python 3.10+** (check with `python3 --version`)
 - **macOS** (for `afplay` audio playback)
 - **~100MB disk** for model weights
 
@@ -95,7 +99,9 @@ Speaking costs roughly the same as writing — the text appears once in the tool
 
 ## Agent guidelines
 
-The extension injects voice behavior rules into the system prompt every turn. These govern when and how the agent uses the speak tool:
+In sessions with a UI (`ctx.hasUI`), the extension adds voice behavior rules to
+the system prompt every turn. Non-interactive runs such as `pi -p` get no prompt
+injection. The rules govern when and how the agent uses the speak tool:
 
 - **Use speak as your primary voice channel.** Call it when the user asks you to read, explain, or converse. Don't just say you will speak — actually call the tool.
 - **Call speak at most once per turn.** Use it for the narrative headline or key takeaway. Provide complementary detail — code, tables, data — in your text response.
@@ -118,18 +124,34 @@ The extension injects voice behavior rules into the system prompt every turn. Th
 
 ## Port Negotiation
 
-The daemon uses a robust multi-layer port negotiation strategy so it never silently fails when ports are in use.
+Before each speak call (and at the start of a session with a UI), the extension
+first looks for a running daemon and only then spawns one.
 
-### Strategy
+### Reusing a running daemon
 
-1. **Config override** — If `port` is set in `~/.pi/agent/speak.json`, that port is tried first.
-2. **Persisted port** — The last successfully bound port is remembered and tried first on restart.
-3. **Standard fallback** — Ports 7125–7130 are tried in sequence.
-4. **Random high ports** — If all standard ports are taken, up to 5 random ports in range 7200–7999 are tried.
+`ensureDaemonRunning` checks the health of the current port. If that fails,
+`daemonHealthAnywhere` checks the candidate ports in parallel: the configured
+port, the port last discovered or bound in this process, and 7125–7130. A daemon
+that answers is reused.
 
-If all ports are exhausted, a clear error is logged:
+### Spawning a daemon
+
+Otherwise the extension requests ports one at a time, in this order:
+
+1. **Config override** — `port` from `~/.pi/agent/speak.json`, if valid (1024–65535).
+2. **Last port** — the port last discovered or bound. It is kept in memory only,
+   so it is not remembered after the process exits.
+3. **Standard ports** — 7125–7130.
+4. **Random high ports** — up to 5 unique ports in 7200–7999.
+
+The daemon (`daemon/daemon_streaming.py`) does not limit itself to the requested
+port: it tries that port through +9 and reports the one it chose as
+`PORT_BOUND:{port}`, which the extension accepts. For example, it can bind 7131
+when 7125–7130 are busy.
+
+If no attempt reports a port, the extension logs:
 ```
-All ports in use. No available port in 7125-7130 or 7200-7999.
+[speak] All ports in use. No available port in 7125-7130 or 7200-7999. Tried: ...
 ```
 
 ### Configuration
@@ -143,7 +165,7 @@ Override the port in `~/.pi/agent/speak.json`:
 
 ## Testing
 
-See [docs/testing.md](docs/testing.md) for the current 51-test suite.
+See [docs/testing.md](docs/testing.md) for what the tests cover and how to run them.
 
 ## Files
 
@@ -157,6 +179,7 @@ See [docs/testing.md](docs/testing.md) for the current 51-test suite.
 | `docs/architecture.md` | Technical architecture documentation |
 | `docs/install-explained.md` | Install script step-by-step explanation |
 | `docs/testing.md` | Test suite documentation |
+| `tests/test_install.py` | Offline install script tests |
 
 ## Credits
 

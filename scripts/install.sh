@@ -10,10 +10,7 @@ echo "speak: setting up Python environment..."
 PYTHON=""
 for cmd in python3.13 python3.12 python3.11 python3.10 python3; do
     if command -v "$cmd" &>/dev/null; then
-        ver=$("$cmd" --version 2>&1 | grep -oP '\d+\.\d+')
-        major="${ver%%.*}"
-        minor="${ver#*.}"
-        if [ "$major" -ge 3 ] && [ "$minor" -ge 10 ]; then
+        if ver=$("$cmd" -c 'import sys; print("%d.%d" % sys.version_info[:2]); sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null); then
             PYTHON="$cmd"
             echo "  Found Python $ver ($cmd)"
             break
