@@ -1,6 +1,6 @@
 # On-demand CI recipe: server-ctl ci pi-speak [commit]
 base = "node:22-slim"
-system_packages = ["git"]
+system_packages = ["git", "python3"]
 install_files = ["package.json", "package-lock.json"]
 # --ignore-scripts: postinstall builds the Python TTS daemon venv and downloads
 # model weights; the suite mocks the daemon, fs, http and child processes.
