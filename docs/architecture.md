@@ -12,10 +12,13 @@ macOS `afplay`
 
 ## Extension lifecycle
 
-Pi loads the TypeScript extension, which registers the `speak` tool and starts a
-health check for the daemon. On `session_start`, it restores the tool if needed
-and installs the Escape-key playback stop handler. Before an agent turn it adds
-the voice-usage guidance. On `session_shutdown`, it stops the daemon process it
+Pi loads the TypeScript extension, which only registers the `speak` tool; nothing
+is probed or started at load. On `session_start` it restores the tool if needed.
+In a session with a UI it also calls `ensureDaemonRunning()` in the background,
+which finds or starts the daemon, and installs the Escape-key playback stop
+handler; before each agent turn it adds the voice-usage guidance. A session
+without a UI gets none of these, so the daemon is first checked when the `speak`
+tool is called. On `session_shutdown`, the extension stops the daemon process it
 owns.
 
 Startup has a broader current side effect. If no candidate daemon responds,
@@ -31,13 +34,20 @@ process returns `isError: true` to the model.
 
 ## Daemon and port selection
 
-The daemon binds loopback only and keeps the pocket-tts model resident. The
-extension probes ports in this order:
+The daemon binds loopback only and keeps the pocket-tts model resident. To find a
+running daemon the extension checks its current port first, then checks the
+configured port (`port` in `~/.pi/agent/speak.json`), the last port it
+discovered or bound in this process, and ports 7125 through 7130 in parallel.
 
-1. `port` from `~/.pi/agent/speak.json`;
-2. the last port selected during this extension process;
+If none answers, it starts one, requesting ports one at a time:
+
+1. the configured port;
+2. the last port;
 3. ports 7125 through 7130;
 4. up to five random ports from 7200 through 7999.
+
+The random ports are only used to start a daemon; they are never searched for a
+running one.
 
 The daemon exposes `GET /health` and `POST /tts`. It streams generated WAV bytes
 and exits after one hour without a request. The extension restarts it on demand.
