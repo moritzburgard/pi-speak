@@ -207,6 +207,11 @@ describe("prepareText", () => {
     expect(ext._prepareText("**bold** text")).toBe("bold text");
   });
 
+  it("strips bold underscore markers", async () => {
+    const ext = await importExt();
+    expect(ext._prepareText("__text__")).toBe("text");
+  });
+
   it("strips italic markers", async () => {
     const ext = await importExt();
     expect(ext._prepareText("*italic* _text_")).toBe("italic text");
@@ -230,6 +235,26 @@ describe("prepareText", () => {
   it("normalizes whitespace", async () => {
     const ext = await importExt();
     expect(ext._prepareText("  hello   world\n  test  ")).toBe("hello world test");
+  });
+
+  it("normalizes combined Markdown into readable text", async () => {
+    const ext = await importExt();
+    const input = [
+      "# Trail   guide",
+      "Read the [map](https://example.com/map) `mapId` before leaving.",
+      "```js",
+      "loadMap();",
+      "```",
+      "###### Packing list",
+      "- **Water** and __snacks__",
+      "+ *Warm* _socks_",
+      "* ~~Compass~~",
+      "1. Meet at the gate",
+      "| Start | Noon |",
+    ].join("\r\n");
+    expect(ext._prepareText(input)).toBe(
+      "Trail guide Read the map before leaving. Packing list Water and snacks Warm socks Compass Meet at the gate Start Noon"
+    );
   });
 
   it("handles empty string", async () => {
